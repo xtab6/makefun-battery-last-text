@@ -18,6 +18,17 @@ LINE = (
 )
 
 
+def _empty_dir(path):
+    """Remove every entry inside path, leaving the directory itself."""
+    for name in os.listdir(path):
+        entry = os.path.join(path, name)
+        if os.path.isdir(entry) and not os.path.islink(entry):
+            _empty_dir(entry)
+            os.rmdir(entry)
+        else:
+            os.unlink(entry)
+
+
 def main() -> int:
     output_dir = os.environ.get("MAKEFUN_OUTPUT_DIR") or os.path.join(
         os.path.dirname(os.path.abspath(__file__)), "output"
@@ -26,25 +37,17 @@ def main() -> int:
 
     # Clean only the contents of the output dir, never the dir itself:
     # the grader mounts this folder and removing it fails the run.
-    for name in os.listdir(output_dir):
-        path = os.path.join(output_dir, name)
-        if os.path.isdir(path) and not os.path.islink(path):
-            for root, dirs, files in os.walk(path, topdown=False):
-                for f in files:
-                    os.unlink(os.path.join(root, f))
-                for d in dirs:
-                    os.rmdir(os.path.join(root, d))
-            os.rmdir(path)
-        else:
-            os.unlink(path)
+    _empty_dir(output_dir)
 
     target = os.path.join(output_dir, "entry.txt")
     with open(target, "w", encoding="utf-8", newline="\n") as fh:
         fh.write(LINE + "\n")
 
-    with open(target, "r", encoding="utf-8") as fh:
-        text = fh.read()
+    with open(target, "rb") as fh:
+        raw = fh.read()
+    assert raw == (LINE + "\n").encode("utf-8"), "written bytes differ"
 
+    text = raw.decode("utf-8")
     stripped = text.strip()
     assert stripped, "entry is only whitespace"
     assert "\n" not in stripped, "entry must be a single line"
